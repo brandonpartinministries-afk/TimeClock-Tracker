@@ -91,12 +91,22 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <h2>Punches</h2>
 <div class="tw" id="list"></div>
 </section>
+
+<section>
+<h2>Data backup</h2>
+<p class="note" style="margin-top:0">All data saves automatically to this browser. Export a backup file to keep a permanent copy or move your data to another device.</p>
+<div class="row">
+<button class="alt" id="export-btn">Export Backup (.json)</button>
+<button class="alt" id="import-btn">Import Backup</button>
+<input type="file" id="import-file" accept=".json,application/json" style="display:none">
+</div>
+</section>
 </main>
 
 <script>
 (function(){
 var KEY="timePunchTracker.v1";
-var S={rate:20,otH:40,otM:1.5,fed:10,st:4.95,ss:6.2,med:1.45,oth:0,from:"",to:"",punches:[]};
+var S={rate:20,otH:40,otM:1.5,fed:10,st:4.95,ss:6.2,med:1.45,oth:0,from:"",to:"",draftIn:"",draftOut:"",draftBrk:0,punches:[]};
 try{var raw=localStorage.getItem(KEY);if(raw){var o=JSON.parse(raw);for(var k in o)S[k]=o[k];}}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
 function $(id){return document.getElementById(id);}
@@ -114,7 +124,14 @@ $("from").value=S.from;$("to").value=S.to;
 $("from").addEventListener("input",function(){S.from=this.value;save();render();});
 $("to").addEventListener("input",function(){S.to=this.value;save();render();});
 $("clear").addEventListener("click",function(){S.from=S.to="";$("from").value=$("to").value="";save();render();});
-$("pin").value=nowStr();
+
+// Restore and auto-save draft punch inputs
+$("pin").value=S.draftIn||nowStr();
+$("pout").value=S.draftOut||"";
+$("pbrk").value=S.draftBrk||0;
+$("pin").addEventListener("input",function(){S.draftIn=this.value;save();});
+$("pout").addEventListener("input",function(){S.draftOut=this.value;save();});
+$("pbrk").addEventListener("input",function(){S.draftBrk=parseFloat(this.value)||0;save();});
 
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
 $("add").addEventListener("click",function(){
@@ -122,7 +139,9 @@ $("add").addEventListener("click",function(){
   if(!i){alert("Enter a punch in date and time.");return;}
   if(o&&new Date(o)<=new Date(i)){alert("Punch out must be after punch in.");return;}
   S.punches.push({id:uid(),in:i,out:o,brk:parseFloat($("pbrk").value)||0});
-  $("pin").value=nowStr();$("pout").value="";$("pbrk").value=0;save();render();
+  var nextIn=nowStr();
+  S.draftIn=nextIn;S.draftOut="";S.draftBrk=0;
+  $("pin").value=nextIn;$("pout").value="";$("pbrk").value=0;save();render();
 });
 $("now-in").addEventListener("click",function(){
   S.punches.push({id:uid(),in:nowStr(),out:"",brk:0});save();render();
@@ -131,6 +150,36 @@ $("now-out").addEventListener("click",function(){
   var open=S.punches.filter(function(p){return !p.out;}).sort(function(a,b){return b.in<a.in?-1:1;})[0];
   if(!open){alert("No open punch to close. Use Punch in now first.");return;}
   open.out=nowStr();save();render();
+});
+
+// Export and Import JSON backups
+$("export-btn").addEventListener("click",function(){
+  var blob=new Blob([JSON.stringify(S,null,2)],{type:"application/json"});
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="time-punch-backup-"+new Date().toISOString().slice(0,10)+".json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+$("import-btn").addEventListener("click",function(){$("import-file").click();});
+$("import-file").addEventListener("change",function(e){
+  var file=e.target.files[0];if(!file)return;
+  var r=new FileReader();
+  r.onload=function(){
+    try{
+      var o=JSON.parse(r.result);
+      if(!o||!Array.isArray(o.punches))throw new Error();
+      for(var k in o)S[k]=o[k];
+      save();
+      fields.forEach(function(f){$(f).value=S[f];});
+      $("from").value=S.from||"";$("to").value=S.to||"";
+      $("pin").value=S.draftIn||nowStr();$("pout").value=S.draftOut||"";$("pbrk").value=S.draftBrk||0;
+      render();
+      alert("Backup restored!");
+    }catch(err){alert("Invalid backup file.");}
+  };
+  r.readAsText(file);
+  e.target.value="";
 });
 
 function inRange(p){
