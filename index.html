@@ -27,7 +27,7 @@ h2{font:700 17px Georgia,serif;margin:0 0 10px}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
 label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:3px;min-width:0}
-input[type=date],input[type=datetime-local]{-webkit-appearance:none;appearance:none;min-height:40px;max-width:100%;display:block}
+input[type=date],input[type=datetime-local],input[type=time]{-webkit-appearance:none;appearance:none;min-height:40px;max-width:100%;display:block}
 input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;width:100%;min-width:0}
 input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
@@ -38,6 +38,15 @@ button.ed{background:transparent;border-color:var(--line);color:var(--acc);paddi
 td input{width:auto;min-width:150px;padding:5px 6px}
 td input.e-brk{min-width:0;width:70px}
 tr.editing td{background:var(--soft)}
+button.sm{padding:6px 11px;font-size:14px}
+.day{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px}
+.day.today{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.day.has{background:var(--soft)}
+.day-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.day-h b{font-weight:700}
+.day-h span{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.day-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:10px;align-items:end}
+.day .row{margin-top:8px}
 button.del-card{background:transparent;border-color:var(--warn);color:var(--warn)}
 .card-bar{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
 @media (max-width:520px){.card-bar{grid-template-columns:1fr}}
@@ -124,7 +133,22 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <label>From<input type="date" id="from"></label>
 <label>To<input type="date" id="to"></label>
 </div>
-<div class="row"><button class="alt" id="clear">Show all dates</button></div>
+<div class="row">
+<button class="alt" id="p7">7 days</button>
+<button class="alt" id="p14">14 days</button>
+<button class="alt" id="pprev">&lsaquo; Previous</button>
+<button class="alt" id="pnext">Next &rsaquo;</button>
+<button class="alt" id="clear">Show all dates</button>
+</div>
+<p class="note">7 / 14 days sets the end date from the start date. Previous / Next move the whole period.</p>
+</section>
+
+<section>
+<div class="hd">
+<h2>Pay period days</h2>
+<span id="days-total" class="note" style="margin:0;font-weight:600"></span>
+</div>
+<div id="days"></div>
 </section>
 
 <section>
@@ -426,8 +450,89 @@ function inRange(c,p){
 }
 
 var editId=null;
+
+function addDays(s,n){var d=new Date(s+"T00:00");d.setDate(d.getDate()+n);return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());}
+function dayLabel(s){return new Date(s+"T00:00").toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});}
+
+function renderDays(){
+  var c=activeCard(),box=$("days");
+  $("days-total").textContent="";
+  if(!c.from||!c.to){box.innerHTML="<div class='empty'>Pick a From and To date above, or tap 7 days / 14 days, to list each day of the pay period here.</div>";return;}
+  if(c.to<c.from){box.innerHTML="<div class='empty'>The To date is before the From date.</div>";return;}
+  var days=[],d=c.from;
+  while(d<=c.to&&days.length<62){days.push(d);d=addDays(d,1);}
+  var capped=d<=c.to,tot=0,today=nowStr().slice(0,10),h="";
+  days.forEach(function(day){
+    var ps=c.punches.filter(function(p){return p.in.slice(0,10)===day;}).sort(function(a,b){return a.in<b.in?-1:1;});
+    var dh=0,open=false;
+    ps.forEach(function(p){var x=hrs(p);if(x===null)open=true;else dh+=x;});
+    tot+=dh;
+    var one=ps.length===1?ps[0]:null;
+    var vin=one?one.in.slice(11,16):"",vout=one&&one.out?one.out.slice(11,16):"",vbrk=one?(one.brk||0):0;
+    var info=!ps.length?"No punches":(dh>0||!open?hm(dh)+" ("+dh.toFixed(2)+")":"")+(open?(dh>0?" + ":"")+"open punch":"")+(ps.length>1?" \u00b7 "+ps.length+" punches":"");
+    h+="<div class='day"+(day===today?" today":"")+(ps.length?" has":"")+"'>"+
+      "<div class='day-h'><b>"+dayLabel(day)+(day===today?" (today)":"")+"</b><span>"+info+"</span></div>"+
+      "<div class='day-g'>"+
+      "<label>In<input type='time' class='d-in' value='"+vin+"'></label>"+
+      "<label>Out<input type='time' class='d-out' value='"+vout+"'></label>"+
+      "<label>Break (min)<input type='number' min='0' class='d-brk' value='"+vbrk+"'></label>"+
+      "</div>"+
+      "<div class='row'><button class='sm' data-act='dsave' data-day='"+day+"'>"+(ps.length>1?"Add punch":"Save day")+"</button>"+
+      (ps.length?"<button class='sm x' data-act='dclear' data-day='"+day+"'>Clear day</button>":"")+"</div>"+
+      (ps.length>1?"<p class='note'>This day has several punches. Edit them in the Punches list below, or add another here.</p>":"")+
+      "</div>";
+  });
+  if(capped)h+="<p class='note'>Showing the first 62 days. Shorten the date range to see the rest.</p>";
+  box.innerHTML=h;
+  $("days-total").textContent="Period total: "+hm(tot)+" ("+tot.toFixed(2)+")";
+}
+
+$("days").addEventListener("click",function(e){
+  var act=e.target.getAttribute("data-act"),day=e.target.getAttribute("data-day");
+  if(!act||!day)return;
+  var c=activeCard(),box=e.target.closest(".day");
+  var ps=c.punches.filter(function(p){return p.in.slice(0,10)===day;});
+  if(act==="dclear"){
+    if(!ps.length)return;
+    if(!confirm("Remove "+ps.length+" punch"+(ps.length===1?"":"es")+" on "+dayLabel(day)+"?"))return;
+    c.punches=c.punches.filter(function(p){return p.in.slice(0,10)!==day;});
+    editId=null;save();renderCardSelector();render();return;
+  }
+  if(act==="dsave"){
+    var i=box.querySelector(".d-in").value,o=box.querySelector(".d-out").value,b=parseFloat(box.querySelector(".d-brk").value)||0;
+    if(!i){alert("Enter a start time for "+dayLabel(day)+".");return;}
+    var inS=day+"T"+i,outS="";
+    if(o)outS=(o<=i?addDays(day,1):day)+"T"+o;
+    if(ps.length===1){ps[0].in=inS;ps[0].out=outS;ps[0].brk=b;}
+    else c.punches.push({id:uid(),in:inS,out:outS,brk:b});
+    save();renderCardSelector();render();
+  }
+});
+
+function todayStr(){return nowStr().slice(0,10);}
+function setSpan(n){
+  var c=activeCard();
+  if(!c.from)c.from=todayStr();
+  c.to=addDays(c.from,n-1);
+  $("from").value=c.from;$("to").value=c.to;
+  save();render();
+}
+function shiftPeriod(dir){
+  var c=activeCard();
+  if(!c.from||!c.to||c.to<c.from){alert("Set a From and To date first.");return;}
+  var len=Math.round((new Date(c.to+"T00:00")-new Date(c.from+"T00:00"))/864e5)+1;
+  c.from=addDays(c.from,dir*len);c.to=addDays(c.to,dir*len);
+  $("from").value=c.from;$("to").value=c.to;
+  save();render();
+}
+$("p7").addEventListener("click",function(){setSpan(7);});
+$("p14").addEventListener("click",function(){setSpan(14);});
+$("pprev").addEventListener("click",function(){shiftPeriod(-1);});
+$("pnext").addEventListener("click",function(){shiftPeriod(1);});
+
 function render(){
   var c=activeCard();
+  renderDays();
   var list=c.punches.slice().sort(function(a,b){return a.in<b.in?1:-1;}).filter(function(p){return inRange(c,p);});
   var weeks={},total=0;
   list.forEach(function(p){var h=hrs(p);if(h===null)return;total+=h;var k=weekKey(p.in);weeks[k]=(weeks[k]||0)+h;});
