@@ -27,12 +27,16 @@ h2{font:700 17px Georgia,serif;margin:0 0 10px}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
 label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:3px}
-input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;width:100%;min-width:0}
-input:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;width:100%;min-width:0}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 button{font:600 15px inherit;font-family:inherit;border:1px solid var(--acc);background:var(--acc);color:var(--accink);border-radius:6px;padding:9px 14px;cursor:pointer}
 button.alt{background:transparent;color:var(--acc)}
 button.x{background:transparent;border-color:var(--line);color:var(--warn);padding:4px 9px}
+button.del-card{background:transparent;border-color:var(--warn);color:var(--warn)}
+.card-bar{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+@media (max-width:520px){.card-bar{grid-template-columns:1fr}}
+.badge{display:inline-block;background:var(--soft);color:var(--acc);font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle}
 .tw{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -45,7 +49,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .big{font:700 34px Georgia,serif;color:var(--acc);margin:0 0 8px}
 .note{font-size:12.5px;color:var(--mute);margin:10px 0 0}
 .empty{color:var(--mute);padding:10px 0}
-.hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.hd h2{margin:0}
 </style>
 </head>
 <body>
@@ -61,7 +66,26 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 </div>
 
 <section>
+<div class="hd">
+<h2>Timecards</h2>
+<span id="card-count" class="note" style="margin:0"></span>
+</div>
+<div class="card-bar">
+<label>Active timecard<select id="card-select"></select></label>
+<label>Person / Company name<input type="text" id="card-for" placeholder="e.g., Brandon Partin / Acme Co."></label>
+</div>
+<div class="row">
+<button class="alt" id="new-card">+ New timecard</button>
+<button class="alt" id="dup-card">Duplicate rates</button>
+<button class="del-card" id="del-card">Delete timecard</button>
+</div>
+</section>
+
+<section>
+<div class="hd">
 <h2>Add a punch</h2>
+<span id="active-label" class="badge"></span>
+</div>
 <div class="grid">
 <label>Punch in<input type="datetime-local" id="pin"></label>
 <label>Punch out<input type="datetime-local" id="pout"></label>
@@ -86,7 +110,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <label>Medicare (%)<input type="number" id="med" step="0.01" min="0"></label>
 <label>Other deductions (%)<input type="number" id="oth" step="0.01" min="0"></label>
 </div>
-<p class="note">Set overtime hours to 0 to turn overtime off. Tax rates are flat percentages you can adjust, so results are estimates, not exact withholding.</p>
+<p class="note">Each timecard saves its own pay rate, tax settings, and punches. Set overtime hours to 0 to turn overtime off.</p>
 </section>
 
 <section>
@@ -99,7 +123,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 </section>
 
 <section>
+<div class="hd">
 <h2>Summary</h2>
+<span id="sum-for" class="note" style="margin:0;font-weight:600"></span>
+</div>
 <div id="big" class="big"></div>
 <div class="sum" id="sum"></div>
 </section>
@@ -111,7 +138,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 
 <section>
 <h2>Data backup</h2>
-<p class="note" style="margin-top:0">All data saves automatically to this browser. Export a backup file to keep a permanent copy or move your data to another device.</p>
+<p class="note" style="margin-top:0">All timecards save automatically to this browser. Export a backup file to keep a permanent copy of all timecards or move them to another device.</p>
 <div class="row">
 <button class="alt" id="export-btn">Export Backup (.json)</button>
 <button class="alt" id="import-btn">Import Backup</button>
@@ -122,12 +149,12 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 
 <script>
 (function(){
-var KEY="timePunchTracker.v1";
-var S={rate:20,otH:40,otM:1.5,fed:10,st:4.95,ss:6.2,med:1.45,oth:0,from:"",to:"",draftIn:"",draftOut:"",draftBrk:0,punches:[]};
-try{var raw=localStorage.getItem(KEY);if(raw){var o=JSON.parse(raw);for(var k in o)S[k]=o[k];}}catch(e){}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+var KEY="timePunchTracker.v2";
+var LEGACY_KEY="timePunchTracker.v1";
+
 function $(id){return document.getElementById(id);}
 function pad(n){return n<10?"0"+n:""+n;}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
 function nowStr(){var d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes());}
 function money(n){return "$"+n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
 function fmtDT(s){if(!s)return "";var d=new Date(s);return d.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" "+d.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});}
@@ -135,49 +162,225 @@ function hrs(p){if(!p.out)return null;var h=(new Date(p.out)-new Date(p.in))/36e
 function hm(h){var m=Math.round(h*60);return Math.floor(m/60)+"h "+pad(m%60)+"m";}
 function weekKey(s){var d=new Date(s);d.setHours(0,0,0,0);var diff=(d.getDay()+6)%7;d.setDate(d.getDate()-diff);return d.getTime();}
 
+function defaultCard(name,src){
+  return {
+    id:uid(),
+    name:name||"Timecard 1",
+    rate:src?src.rate:20,
+    otH:src?src.otH:40,
+    otM:src?src.otM:1.5,
+    fed:src?src.fed:10,
+    st:src?src.st:4.95,
+    ss:src?src.ss:6.2,
+    med:src?src.med:1.45,
+    oth:src?src.oth:0,
+    from:src?src.from:"",
+    to:src?src.to:"",
+    draftIn:"",
+    draftOut:"",
+    draftBrk:0,
+    punches:[]
+  };
+}
+
+var DB={activeId:"",cards:[]};
+
+// Load v2 state or automatically migrate existing v1 data into Timecard 1
+try{
+  var raw=localStorage.getItem(KEY);
+  if(raw){
+    var parsed=JSON.parse(raw);
+    if(parsed&&Array.isArray(parsed.cards)&&parsed.cards.length){
+      DB=parsed;
+    }
+  }else{
+    var oldRaw=localStorage.getItem(LEGACY_KEY);
+    if(oldRaw){
+      var old=JSON.parse(oldRaw);
+      var migrated=defaultCard("Timecard 1",old);
+      migrated.draftIn=old.draftIn||"";
+      migrated.draftOut=old.draftOut||"";
+      migrated.draftBrk=old.draftBrk||0;
+      migrated.punches=Array.isArray(old.punches)?old.punches:[];
+      DB={activeId:migrated.id,cards:[migrated]};
+    }
+  }
+}catch(e){}
+
+if(!DB.cards.length){
+  var first=defaultCard("Timecard 1");
+  DB={activeId:first.id,cards:[first]};
+}
+if(!DB.cards.some(function(c){return c.id===DB.activeId;})){
+  DB.activeId=DB.cards[0].id;
+}
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));}catch(e){}}
+function activeCard(){
+  return DB.cards.find(function(c){return c.id===DB.activeId;})||DB.cards[0];
+}
+function cardLabel(c,idx){
+  var trimmed=(c.name||"").trim();
+  return trimmed?trimmed:"Timecard "+(idx+1);
+}
+
 var fields=["rate","otH","otM","fed","st","ss","med","oth"];
-fields.forEach(function(f){var el=$(f);el.value=S[f];el.addEventListener("input",function(){S[f]=parseFloat(el.value)||0;save();render();});});
-$("from").value=S.from;$("to").value=S.to;
-$("from").addEventListener("input",function(){S.from=this.value;save();render();});
-$("to").addEventListener("input",function(){S.to=this.value;save();render();});
-$("clear").addEventListener("click",function(){S.from=S.to="";$("from").value=$("to").value="";save();render();});
 
-// Restore and auto-save draft punch inputs
-$("pin").value=S.draftIn||nowStr();
-$("pout").value=S.draftOut||"";
-$("pbrk").value=S.draftBrk||0;
-$("pin").addEventListener("input",function(){S.draftIn=this.value;save();});
-$("pout").addEventListener("input",function(){S.draftOut=this.value;save();});
-$("pbrk").addEventListener("input",function(){S.draftBrk=parseFloat(this.value)||0;save();});
+function syncInputsFromCard(){
+  var c=activeCard();
+  var idx=DB.cards.indexOf(c);
+  $("card-for").value=c.name||"";
+  fields.forEach(function(f){$(f).value=c[f];});
+  $("from").value=c.from||"";
+  $("to").value=c.to||"";
+  $("pin").value=c.draftIn||nowStr();
+  $("pout").value=c.draftOut||"";
+  $("pbrk").value=c.draftBrk||0;
+  var lbl=cardLabel(c,idx);
+  $("active-label").textContent=lbl;
+  $("sum-for").textContent="For: "+lbl;
+  $("del-card").disabled=DB.cards.length<=1;
+  $("del-card").style.opacity=DB.cards.length<=1?"0.45":"1";
+}
 
-function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
+function renderCardSelector(){
+  var sel=$("card-select");
+  sel.innerHTML="";
+  DB.cards.forEach(function(c,idx){
+    var opt=document.createElement("option");
+    opt.value=c.id;
+    var count=c.punches.length;
+    opt.textContent=cardLabel(c,idx)+" ("+count+" punch"+(count===1?"":"es")+")";
+    if(c.id===DB.activeId)opt.selected=true;
+    sel.appendChild(opt);
+  });
+  $("card-count").textContent=DB.cards.length+" timecard"+(DB.cards.length===1?"":"s");
+}
+
+$("card-select").addEventListener("change",function(){
+  DB.activeId=this.value;
+  save();
+  syncInputsFromCard();
+  render();
+});
+
+$("card-for").addEventListener("input",function(){
+  var c=activeCard();
+  c.name=this.value;
+  save();
+  var idx=DB.cards.indexOf(c);
+  var lbl=cardLabel(c,idx);
+  $("active-label").textContent=lbl;
+  $("sum-for").textContent="For: "+lbl;
+  renderCardSelector();
+});
+
+$("new-card").addEventListener("click",function(){
+  var nextNum=DB.cards.length+1;
+  var nc=defaultCard("Timecard "+nextNum);
+  DB.cards.push(nc);
+  DB.activeId=nc.id;
+  save();
+  renderCardSelector();
+  syncInputsFromCard();
+  render();
+  $("card-for").focus();
+  $("card-for").select();
+});
+
+$("dup-card").addEventListener("click",function(){
+  var cur=activeCard();
+  var nextNum=DB.cards.length+1;
+  var nc=defaultCard("Timecard "+nextNum,cur);
+  DB.cards.push(nc);
+  DB.activeId=nc.id;
+  save();
+  renderCardSelector();
+  syncInputsFromCard();
+  render();
+  $("card-for").focus();
+  $("card-for").select();
+});
+
+$("del-card").addEventListener("click",function(){
+  if(DB.cards.length<=1){alert("You must keep at least one timecard.");return;}
+  var cur=activeCard();
+  var idx=DB.cards.indexOf(cur);
+  var lbl=cardLabel(cur,idx);
+  if(!confirm("Delete ""+lbl+"" and all its punches?"))return;
+  DB.cards=DB.cards.filter(function(c){return c.id!==cur.id;});
+  DB.activeId=DB.cards[Math.max(0,idx-1)].id;
+  save();
+  renderCardSelector();
+  syncInputsFromCard();
+  render();
+});
+
+fields.forEach(function(f){
+  var el=$(f);
+  el.addEventListener("input",function(){
+    var c=activeCard();
+    c[f]=parseFloat(el.value)||0;
+    save();
+    render();
+  });
+});
+
+$("from").addEventListener("input",function(){activeCard().from=this.value;save();render();});
+$("to").addEventListener("input",function(){activeCard().to=this.value;save();render();});
+$("clear").addEventListener("click",function(){
+  var c=activeCard();
+  c.from=c.to="";
+  $("from").value=$("to").value="";
+  save();
+  render();
+});
+
+$("pin").addEventListener("input",function(){activeCard().draftIn=this.value;save();});
+$("pout").addEventListener("input",function(){activeCard().draftOut=this.value;save();});
+$("pbrk").addEventListener("input",function(){activeCard().draftBrk=parseFloat(this.value)||0;save();});
+
 $("add").addEventListener("click",function(){
+  var c=activeCard();
   var i=$("pin").value,o=$("pout").value;
   if(!i){alert("Enter a punch in date and time.");return;}
   if(o&&new Date(o)<=new Date(i)){alert("Punch out must be after punch in.");return;}
-  S.punches.push({id:uid(),in:i,out:o,brk:parseFloat($("pbrk").value)||0});
+  c.punches.push({id:uid(),in:i,out:o,brk:parseFloat($("pbrk").value)||0});
   var nextIn=nowStr();
-  S.draftIn=nextIn;S.draftOut="";S.draftBrk=0;
-  $("pin").value=nextIn;$("pout").value="";$("pbrk").value=0;save();render();
-});
-$("now-in").addEventListener("click",function(){
-  S.punches.push({id:uid(),in:nowStr(),out:"",brk:0});save();render();
-});
-$("now-out").addEventListener("click",function(){
-  var open=S.punches.filter(function(p){return !p.out;}).sort(function(a,b){return b.in<a.in?-1:1;})[0];
-  if(!open){alert("No open punch to close. Use Punch in now first.");return;}
-  open.out=nowStr();save();render();
+  c.draftIn=nextIn;c.draftOut="";c.draftBrk=0;
+  $("pin").value=nextIn;$("pout").value="";$("pbrk").value=0;
+  save();
+  renderCardSelector();
+  render();
 });
 
-// Export and Import JSON backups
+$("now-in").addEventListener("click",function(){
+  var c=activeCard();
+  c.punches.push({id:uid(),in:nowStr(),out:"",brk:0});
+  save();
+  renderCardSelector();
+  render();
+});
+
+$("now-out").addEventListener("click",function(){
+  var c=activeCard();
+  var open=c.punches.filter(function(p){return !p.out;}).sort(function(a,b){return b.in<a.in?-1:1;})[0];
+  if(!open){alert("No open punch to close on this timecard. Use Punch in now first.");return;}
+  open.out=nowStr();
+  save();
+  render();
+});
+
+// Export and Import JSON backups (supports both multi-card v2 and single-card v1 backups)
 $("export-btn").addEventListener("click",function(){
-  var blob=new Blob([JSON.stringify(S,null,2)],{type:"application/json"});
+  var blob=new Blob([JSON.stringify(DB,null,2)],{type:"application/json"});
   var a=document.createElement("a");
   a.href=URL.createObjectURL(blob);
-  a.download="time-punch-backup-"+new Date().toISOString().slice(0,10)+".json";
+  a.download="timecards-backup-"+new Date().toISOString().slice(0,10)+".json";
   a.click();
   URL.revokeObjectURL(a.href);
 });
+
 $("import-btn").addEventListener("click",function(){$("import-file").click();});
 $("import-file").addEventListener("change",function(e){
   var file=e.target.files[0];if(!file)return;
@@ -185,12 +388,23 @@ $("import-file").addEventListener("change",function(e){
   r.onload=function(){
     try{
       var o=JSON.parse(r.result);
-      if(!o||!Array.isArray(o.punches))throw new Error();
-      for(var k in o)S[k]=o[k];
+      if(o&&Array.isArray(o.cards)&&o.cards.length){
+        DB=o;
+        if(!DB.cards.some(function(c){return c.id===DB.activeId;}))DB.activeId=DB.cards[0].id;
+      }else if(o&&Array.isArray(o.punches)){
+        var imported=defaultCard(o.name||"Imported Timecard",o);
+        imported.draftIn=o.draftIn||"";
+        imported.draftOut=o.draftOut||"";
+        imported.draftBrk=o.draftBrk||0;
+        imported.punches=o.punches;
+        DB.cards.push(imported);
+        DB.activeId=imported.id;
+      }else{
+        throw new Error();
+      }
       save();
-      fields.forEach(function(f){$(f).value=S[f];});
-      $("from").value=S.from||"";$("to").value=S.to||"";
-      $("pin").value=S.draftIn||nowStr();$("pout").value=S.draftOut||"";$("pbrk").value=S.draftBrk||0;
+      renderCardSelector();
+      syncInputsFromCard();
       render();
       alert("Backup restored!");
     }catch(err){alert("Invalid backup file.");}
@@ -199,21 +413,22 @@ $("import-file").addEventListener("change",function(e){
   e.target.value="";
 });
 
-function inRange(p){
+function inRange(c,p){
   var d=p.in.slice(0,10);
-  if(S.from&&d<S.from)return false;
-  if(S.to&&d>S.to)return false;
+  if(c.from&&d<c.from)return false;
+  if(c.to&&d>c.to)return false;
   return true;
 }
 
 function render(){
-  var list=S.punches.slice().sort(function(a,b){return a.in<b.in?1:-1;}).filter(inRange);
+  var c=activeCard();
+  var list=c.punches.slice().sort(function(a,b){return a.in<b.in?1:-1;}).filter(function(p){return inRange(c,p);});
   var weeks={},total=0;
   list.forEach(function(p){var h=hrs(p);if(h===null)return;total+=h;var k=weekKey(p.in);weeks[k]=(weeks[k]||0)+h;});
-  var reg=0,ot=0,lim=S.otH>0?S.otH:Infinity;
+  var reg=0,ot=0,lim=c.otH>0?c.otH:Infinity;
   Object.keys(weeks).forEach(function(k){var h=weeks[k];reg+=Math.min(h,lim);ot+=Math.max(h-lim,0);});
-  var gross=reg*S.rate+ot*S.rate*S.otM;
-  var items=[["Federal income tax",S.fed],["State income tax",S.st],["Social Security",S.ss],["Medicare",S.med],["Other deductions",S.oth]];
+  var gross=reg*c.rate+ot*c.rate*c.otM;
+  var items=[["Federal income tax",c.fed],["State income tax",c.st],["Social Security",c.ss],["Medicare",c.med],["Other deductions",c.oth]];
   var tt=0,rows="";
   items.forEach(function(t){var a=gross*t[1]/100;tt+=a;rows+="<div class='t'>"+t[0]+" ("+t[1]+"%)</div><div>-"+money(a)+"</div>";});
   var net=gross-tt;
@@ -226,7 +441,7 @@ function render(){
     rows+
     "<div class='t'>Total taxes and deductions</div><div>-"+money(tt)+"</div>"+
     "<div class='b'>Net pay</div><div class='b'>"+money(net)+"</div>";
-  if(!list.length){$("list").innerHTML="<div class='empty'>No punches yet. Add one above or tap Punch in now.</div>";return;}
+  if(!list.length){$("list").innerHTML="<div class='empty'>No punches on this timecard yet. Add one above or tap Punch in now.</div>";return;}
   var h="<table><thead><tr><th>In</th><th>Out</th><th class='n'>Break</th><th class='n'>Hours</th><th></th></tr></thead><tbody>";
   list.forEach(function(p){
     var hh=hrs(p);
@@ -234,10 +449,19 @@ function render(){
   });
   $("list").innerHTML=h+"</tbody></table>";
 }
+
 $("list").addEventListener("click",function(e){
   var id=e.target.getAttribute("data-id");if(!id)return;
-  S.punches=S.punches.filter(function(p){return p.id!==id;});save();render();
+  var c=activeCard();
+  c.punches=c.punches.filter(function(p){return p.id!==id;});
+  save();
+  renderCardSelector();
+  render();
 });
+
+save();
+renderCardSelector();
+syncInputsFromCard();
 render();
 })();
 </script>
