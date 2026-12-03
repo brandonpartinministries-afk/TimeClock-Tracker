@@ -3,7 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f5c46">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Punch Tracker">
 <title>Time Punch Tracker</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='38' fill='%231f5c46'/%3E%3Ccircle cx='90' cy='84' r='44' fill='none' stroke='%23ffffff' stroke-width='8'/%3E%3Cpath d='M90 58v26l18 11' fill='none' stroke='%23ffffff' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ctext x='90' y='156' text-anchor='middle' fill='%23ffffff' font-family='Georgia,serif' font-size='32' font-weight='bold'%3E%24%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%231f5c46'/%3E%3Ccircle cx='90' cy='84' r='44' fill='none' stroke='%23ffffff' stroke-width='8'/%3E%3Cpath d='M90 58v26l18 11' fill='none' stroke='%23ffffff' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ctext x='90' y='156' text-anchor='middle' fill='%23ffffff' font-family='Georgia,serif' font-size='32' font-weight='bold'%3E%24%3C/text%3E%3C/svg%3E">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
 --bg:#f3f1ec;--card:#fff;--ink:#1d2a24;--mute:#667068;--line:#d9d5ca;--acc:#1f5c46;--accink:#fff;--warn:#a8321f;--soft:#e6efe9;color-scheme:light}
@@ -13,7 +19,9 @@
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif}
 main{max-width:760px;margin:0 auto;padding:18px 14px 40px}
-h1{font:700 26px/1.1 Georgia,"Times New Roman",serif;margin:4px 0 14px}
+.brand{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
+.brand-icon{width:40px;height:40px;border-radius:10px;flex:0 0 auto;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+h1{font:700 26px/1.1 Georgia,"Times New Roman",serif;margin:0}
 h2{font:700 17px Georgia,serif;margin:0 0 10px}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
@@ -41,7 +49,15 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 </head>
 <body>
 <main>
+<div class="brand">
+<svg class="brand-icon" viewBox="0 0 180 180" role="img" aria-label="Time Punch Tracker icon">
+<rect width="180" height="180" rx="38" fill="#1f5c46"/>
+<circle cx="90" cy="84" r="44" fill="none" stroke="#ffffff" stroke-width="8"/>
+<path d="M90 58v26l18 11" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="90" y="156" text-anchor="middle" fill="#ffffff" font-family="Georgia,serif" font-size="32" font-weight="bold">$</text>
+</svg>
 <h1>Time Punch Tracker</h1>
+</div>
 
 <section>
 <h2>Add a punch</h2>
