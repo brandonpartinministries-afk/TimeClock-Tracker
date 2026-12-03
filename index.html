@@ -34,6 +34,10 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outli
 button{font:600 15px inherit;font-family:inherit;border:1px solid var(--acc);background:var(--acc);color:var(--accink);border-radius:6px;padding:9px 14px;cursor:pointer}
 button.alt{background:transparent;color:var(--acc)}
 button.x{background:transparent;border-color:var(--line);color:var(--warn);padding:4px 9px}
+button.ed{background:transparent;border-color:var(--line);color:var(--acc);padding:4px 9px;margin-right:4px}
+td input{width:auto;min-width:150px;padding:5px 6px}
+td input.e-brk{min-width:0;width:70px}
+tr.editing td{background:var(--soft)}
 button.del-card{background:transparent;border-color:var(--warn);color:var(--warn)}
 .card-bar{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
 @media (max-width:520px){.card-bar{grid-template-columns:1fr}}
@@ -259,7 +263,7 @@ function renderCardSelector(){
 }
 
 $("card-select").addEventListener("change",function(){
-  DB.activeId=this.value;
+  DB.activeId=this.value;editId=null;
   save();
   syncInputsFromCard();
   render();
@@ -421,6 +425,7 @@ function inRange(c,p){
   return true;
 }
 
+var editId=null;
 function render(){
   var c=activeCard();
   var list=c.punches.slice().sort(function(a,b){return a.in<b.in?1:-1;}).filter(function(p){return inRange(c,p);});
@@ -446,18 +451,35 @@ function render(){
   var h="<table><thead><tr><th>In</th><th>Out</th><th class='n'>Break</th><th class='n'>Hours</th><th></th></tr></thead><tbody>";
   list.forEach(function(p){
     var hh=hrs(p);
-    h+="<tr><td>"+fmtDT(p.in)+"</td><td>"+(p.out?fmtDT(p.out):"<span class='open'>Open</span>")+"</td><td class='n'>"+(p.brk||0)+"m</td><td class='n'>"+(hh===null?"-":hh.toFixed(2))+"</td><td><button class='x' data-id='"+p.id+"' aria-label='Delete punch'>Delete</button></td></tr>";
+    if(p.id===editId){
+      h+="<tr class='editing'><td><input type='datetime-local' class='e-in' value='"+p.in+"'></td><td><input type='datetime-local' class='e-out' value='"+(p.out||"")+"'></td><td class='n'><input type='number' min='0' class='e-brk' value='"+(p.brk||0)+"'></td><td class='n'>-</td><td><button data-act='save' data-id='"+p.id+"'>Save</button> <button class='alt' data-act='cancel' data-id='"+p.id+"'>Cancel</button></td></tr>";
+      return;
+    }
+    h+="<tr><td>"+fmtDT(p.in)+"</td><td>"+(p.out?fmtDT(p.out):"<span class='open'>Open</span>")+"</td><td class='n'>"+(p.brk||0)+"m</td><td class='n'>"+(hh===null?"-":hh.toFixed(2))+"</td><td><button class='ed' data-act='edit' data-id='"+p.id+"' aria-label='Edit punch'>Edit</button><button class='x' data-act='del' data-id='"+p.id+"' aria-label='Delete punch'>Delete</button></td></tr>";
   });
   $("list").innerHTML=h+"</tbody></table>";
 }
 
 $("list").addEventListener("click",function(e){
-  var id=e.target.getAttribute("data-id");if(!id)return;
+  var id=e.target.getAttribute("data-id"),act=e.target.getAttribute("data-act");if(!id)return;
   var c=activeCard();
-  c.punches=c.punches.filter(function(p){return p.id!==id;});
-  save();
-  renderCardSelector();
-  render();
+  if(act==="edit"){editId=id;render();return;}
+  if(act==="cancel"){editId=null;render();return;}
+  if(act==="save"){
+    var p=c.punches.filter(function(x){return x.id===id;})[0];
+    var i=$("list").querySelector(".e-in").value,o=$("list").querySelector(".e-out").value;
+    if(!i){alert("Enter a punch in date and time.");return;}
+    if(o&&new Date(o)<=new Date(i)){alert("Punch out must be after punch in.");return;}
+    p.in=i;p.out=o;p.brk=parseFloat($("list").querySelector(".e-brk").value)||0;
+    editId=null;save();renderCardSelector();render();return;
+  }
+  if(act==="del"){
+    if(editId===id)editId=null;
+    c.punches=c.punches.filter(function(p){return p.id!==id;});
+    save();
+    renderCardSelector();
+    render();
+  }
 });
 
 save();
