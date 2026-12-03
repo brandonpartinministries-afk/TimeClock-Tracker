@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Time Punch Tracker</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f3f1ec;--card:#fff;--ink:#1d2a24;--mute:#667068;--line:#d9d5ca;--acc:#1f5c46;--accink:#fff;--warn:#a8321f;--soft:#e6efe9;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141a17;--card:#1d2621;--ink:#e8ede9;--mute:#97a39b;--line:#2f3b35;--acc:#6fc29c;--accink:#0f1a14;--warn:#ef8b78;--soft:#243229;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141a17;--card:#1d2621;--ink:#e8ede9;--mute:#97a39b;--line:#2f3b35;--acc:#6fc29c;--accink:#0f1a14;--warn:#ef8b78;--soft:#243229;color-scheme:dark}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:18px 14px 40px}
+h1{font:700 26px/1.1 Georgia,"Times New Roman",serif;margin:4px 0 14px}
+h2{font:700 17px Georgia,serif;margin:0 0 10px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
+label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:3px}
+input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;width:100%;min-width:0}
+input:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button{font:600 15px inherit;font-family:inherit;border:1px solid var(--acc);background:var(--acc);color:var(--accink);border-radius:6px;padding:9px 14px;cursor:pointer}
+button.alt{background:transparent;color:var(--acc)}
+button.x{background:transparent;border-color:var(--line);color:var(--warn);padding:4px 9px}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:600;font-size:13px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.open{color:var(--warn);font-weight:600}
+.sum{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-variant-numeric:tabular-nums}
+.sum .t{color:var(--mute)}
+.sum .b{font-weight:700;border-top:2px solid var(--ink);padding-top:6px}
+.big{font:700 34px Georgia,serif;color:var(--acc);margin:0 0 8px}
+.note{font-size:12.5px;color:var(--mute);margin:10px 0 0}
+.empty{color:var(--mute);padding:10px 0}
+.hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Time Punch Tracker</h1>
+
+<section>
+<h2>Add a punch</h2>
+<div class="grid">
+<label>Punch in<input type="datetime-local" id="pin"></label>
+<label>Punch out<input type="datetime-local" id="pout"></label>
+<label>Unpaid break (min)<input type="number" id="pbrk" min="0" value="0"></label>
+</div>
+<div class="row">
+<button id="add">Save punch</button>
+<button class="alt" id="now-in">Punch in now</button>
+<button class="alt" id="now-out">Punch out now</button>
+</div>
+</section>
+
+<section>
+<h2>Pay rate and tax settings</h2>
+<div class="grid">
+<label>Hourly rate ($)<input type="number" id="rate" step="0.01" min="0"></label>
+<label>Overtime after (hrs/week)<input type="number" id="otH" step="0.5" min="0"></label>
+<label>Overtime multiplier<input type="number" id="otM" step="0.1" min="1"></label>
+<label>Federal income tax (%)<input type="number" id="fed" step="0.01" min="0"></label>
+<label>State income tax (%)<input type="number" id="st" step="0.01" min="0"></label>
+<label>Social Security (%)<input type="number" id="ss" step="0.01" min="0"></label>
+<label>Medicare (%)<input type="number" id="med" step="0.01" min="0"></label>
+<label>Other deductions (%)<input type="number" id="oth" step="0.01" min="0"></label>
+</div>
+<p class="note">Set overtime hours to 0 to turn overtime off. Tax rates are flat percentages you can adjust, so results are estimates, not exact withholding.</p>
+</section>
+
+<section>
+<div class="hd"><h2>Pay period</h2></div>
+<div class="grid">
+<label>From<input type="date" id="from"></label>
+<label>To<input type="date" id="to"></label>
+</div>
+<div class="row"><button class="alt" id="clear">Show all dates</button></div>
+</section>
+
+<section>
+<h2>Summary</h2>
+<div id="big" class="big"></div>
+<div class="sum" id="sum"></div>
+</section>
+
+<section>
+<h2>Punches</h2>
+<div class="tw" id="list"></div>
+</section>
+</main>
+
+<script>
+(function(){
+var KEY="timePunchTracker.v1";
+var S={rate:20,otH:40,otM:1.5,fed:10,st:4.95,ss:6.2,med:1.45,oth:0,from:"",to:"",punches:[]};
+try{var raw=localStorage.getItem(KEY);if(raw){var o=JSON.parse(raw);for(var k in o)S[k]=o[k];}}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+function $(id){return document.getElementById(id);}
+function pad(n){return n<10?"0"+n:""+n;}
+function nowStr(){var d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+"T"+pad(d.getHours())+":"+pad(d.getMinutes());}
+function money(n){return "$"+n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});}
+function fmtDT(s){if(!s)return "";var d=new Date(s);return d.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" "+d.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});}
+function hrs(p){if(!p.out)return null;var h=(new Date(p.out)-new Date(p.in))/36e5-(p.brk||0)/60;return h>0?h:0;}
+function hm(h){var m=Math.round(h*60);return Math.floor(m/60)+"h "+pad(m%60)+"m";}
+function weekKey(s){var d=new Date(s);d.setHours(0,0,0,0);var diff=(d.getDay()+6)%7;d.setDate(d.getDate()-diff);return d.getTime();}
+
+var fields=["rate","otH","otM","fed","st","ss","med","oth"];
+fields.forEach(function(f){var el=$(f);el.value=S[f];el.addEventListener("input",function(){S[f]=parseFloat(el.value)||0;save();render();});});
+$("from").value=S.from;$("to").value=S.to;
+$("from").addEventListener("input",function(){S.from=this.value;save();render();});
+$("to").addEventListener("input",function(){S.to=this.value;save();render();});
+$("clear").addEventListener("click",function(){S.from=S.to="";$("from").value=$("to").value="";save();render();});
+$("pin").value=nowStr();
+
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
+$("add").addEventListener("click",function(){
+  var i=$("pin").value,o=$("pout").value;
+  if(!i){alert("Enter a punch in date and time.");return;}
+  if(o&&new Date(o)<=new Date(i)){alert("Punch out must be after punch in.");return;}
+  S.punches.push({id:uid(),in:i,out:o,brk:parseFloat($("pbrk").value)||0});
+  $("pin").value=nowStr();$("pout").value="";$("pbrk").value=0;save();render();
+});
+$("now-in").addEventListener("click",function(){
+  S.punches.push({id:uid(),in:nowStr(),out:"",brk:0});save();render();
+});
+$("now-out").addEventListener("click",function(){
+  var open=S.punches.filter(function(p){return !p.out;}).sort(function(a,b){return b.in<a.in?-1:1;})[0];
+  if(!open){alert("No open punch to close. Use Punch in now first.");return;}
+  open.out=nowStr();save();render();
+});
+
+function inRange(p){
+  var d=p.in.slice(0,10);
+  if(S.from&&d<S.from)return false;
+  if(S.to&&d>S.to)return false;
+  return true;
+}
+
+function render(){
+  var list=S.punches.slice().sort(function(a,b){return a.in<b.in?1:-1;}).filter(inRange);
+  var weeks={},total=0;
+  list.forEach(function(p){var h=hrs(p);if(h===null)return;total+=h;var k=weekKey(p.in);weeks[k]=(weeks[k]||0)+h;});
+  var reg=0,ot=0,lim=S.otH>0?S.otH:Infinity;
+  Object.keys(weeks).forEach(function(k){var h=weeks[k];reg+=Math.min(h,lim);ot+=Math.max(h-lim,0);});
+  var gross=reg*S.rate+ot*S.rate*S.otM;
+  var items=[["Federal income tax",S.fed],["State income tax",S.st],["Social Security",S.ss],["Medicare",S.med],["Other deductions",S.oth]];
+  var tt=0,rows="";
+  items.forEach(function(t){var a=gross*t[1]/100;tt+=a;rows+="<div class='t'>"+t[0]+" ("+t[1]+"%)</div><div>-"+money(a)+"</div>";});
+  var net=gross-tt;
+  $("big").textContent=money(net)+" net";
+  $("sum").innerHTML=
+    "<div class='t'>Total hours</div><div>"+hm(total)+" ("+total.toFixed(2)+")</div>"+
+    "<div class='t'>Regular hours</div><div>"+reg.toFixed(2)+"</div>"+
+    "<div class='t'>Overtime hours</div><div>"+ot.toFixed(2)+"</div>"+
+    "<div class='t'>Gross pay</div><div><b>"+money(gross)+"</b></div>"+
+    rows+
+    "<div class='t'>Total taxes and deductions</div><div>-"+money(tt)+"</div>"+
+    "<div class='b'>Net pay</div><div class='b'>"+money(net)+"</div>";
+  if(!list.length){$("list").innerHTML="<div class='empty'>No punches yet. Add one above or tap Punch in now.</div>";return;}
+  var h="<table><thead><tr><th>In</th><th>Out</th><th class='n'>Break</th><th class='n'>Hours</th><th></th></tr></thead><tbody>";
+  list.forEach(function(p){
+    var hh=hrs(p);
+    h+="<tr><td>"+fmtDT(p.in)+"</td><td>"+(p.out?fmtDT(p.out):"<span class='open'>Open</span>")+"</td><td class='n'>"+(p.brk||0)+"m</td><td class='n'>"+(hh===null?"-":hh.toFixed(2))+"</td><td><button class='x' data-id='"+p.id+"' aria-label='Delete punch'>Delete</button></td></tr>";
+  });
+  $("list").innerHTML=h+"</tbody></table>";
+}
+$("list").addEventListener("click",function(e){
+  var id=e.target.getAttribute("data-id");if(!id)return;
+  S.punches=S.punches.filter(function(p){return p.id!==id;});save();render();
+});
+render();
+})();
+</script>
+</body>
+</html>
