@@ -46,7 +46,8 @@ button.sm{padding:6px 11px;font-size:14px}
 .day-h b{font-weight:700}
 .day-h span{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
 .day-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:10px;align-items:end}
-.day .row{margin-top:8px}
+.dp{font-size:14px;font-variant-numeric:tabular-nums;padding:2px 0}
+.day-h:last-child{margin-bottom:0}
 button.del-card{background:transparent;border-color:var(--warn);color:var(--warn)}
 .card-bar{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
 @media (max-width:520px){.card-bar{grid-template-columns:1fr}}
@@ -149,6 +150,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <span id="days-total" class="note" style="margin:0;font-weight:600"></span>
 </div>
 <div class="row" style="margin:0 0 10px"><button class="alt sm" id="hide-empty" aria-pressed="false">Hide empty days</button></div>
+<p class="note" style="margin:-2px 0 10px">Read-only view. To change a day, edit its punch in the Punches section below.</p>
 <div id="days"></div>
 </section>
 
@@ -471,20 +473,14 @@ function renderDays(){
     ps.forEach(function(p){var x=hrs(p);if(x===null)open=true;else dh+=x;});
     tot+=dh;
     if(c.hideEmpty&&!ps.length&&day!==today){hidden++;return;}
-    var one=ps.length===1?ps[0]:null;
-    var vin=one?one.in.slice(11,16):"",vout=one&&one.out?one.out.slice(11,16):"",vbrk=one?(one.brk||0):0;
-    var info=!ps.length?"No punches":(dh>0||!open?hm(dh)+" ("+dh.toFixed(2)+")":"")+(open?(dh>0?" + ":"")+"open punch":"")+(ps.length>1?" \u00b7 "+ps.length+" punches":"");
+    var info=!ps.length?"No punches":(dh>0||!open?hm(dh)+" ("+dh.toFixed(2)+")":"")+(open?(dh>0?" + ":"")+"open punch":"");
+    var lines="";
+    ps.forEach(function(p){
+      var t=function(x){return new Date(x).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});};
+      lines+="<div class='dp'>"+t(p.in)+" \u2013 "+(p.out?t(p.out)+(p.out.slice(0,10)!==p.in.slice(0,10)?" (next day)":""):"<span class='open'>Open</span>")+(p.brk?" \u00b7 "+p.brk+"m break":"")+"</div>";
+    });
     h+="<div class='day"+(day===today?" today":"")+(ps.length?" has":"")+"'>"+
-      "<div class='day-h'><b>"+dayLabel(day)+(day===today?" (today)":"")+"</b><span>"+info+"</span></div>"+
-      "<div class='day-g'>"+
-      "<label>In<input type='time' class='d-in' value='"+vin+"'></label>"+
-      "<label>Out<input type='time' class='d-out' value='"+vout+"'></label>"+
-      "<label>Break (min)<input type='number' min='0' class='d-brk' value='"+vbrk+"'></label>"+
-      "</div>"+
-      "<div class='row'><button class='sm' data-act='dsave' data-day='"+day+"'>"+(ps.length>1?"Add punch":"Save day")+"</button>"+
-      (ps.length?"<button class='sm x' data-act='dclear' data-day='"+day+"'>Clear day</button>":"")+"</div>"+
-      (ps.length>1?"<p class='note'>This day has several punches. Edit them in the Punches list below, or add another here.</p>":"")+
-      "</div>";
+      "<div class='day-h'><b>"+dayLabel(day)+(day===today?" (today)":"")+"</b><span>"+info+"</span></div>"+lines+"</div>";
   });
   if(c.hideEmpty&&hidden){
     if(!h)h="<div class='empty'>No days with punches in this pay period.</div>";
@@ -497,28 +493,6 @@ function renderDays(){
 
 $("hide-empty").addEventListener("click",function(){
   var c=activeCard();c.hideEmpty=!c.hideEmpty;save();renderDays();
-});
-
-$("days").addEventListener("click",function(e){
-  var act=e.target.getAttribute("data-act"),day=e.target.getAttribute("data-day");
-  if(!act||!day)return;
-  var c=activeCard(),box=e.target.closest(".day");
-  var ps=c.punches.filter(function(p){return p.in.slice(0,10)===day;});
-  if(act==="dclear"){
-    if(!ps.length)return;
-    if(!confirm("Remove "+ps.length+" punch"+(ps.length===1?"":"es")+" on "+dayLabel(day)+"?"))return;
-    c.punches=c.punches.filter(function(p){return p.in.slice(0,10)!==day;});
-    editId=null;save();renderCardSelector();render();return;
-  }
-  if(act==="dsave"){
-    var i=box.querySelector(".d-in").value,o=box.querySelector(".d-out").value,b=parseFloat(box.querySelector(".d-brk").value)||0;
-    if(!i){alert("Enter a start time for "+dayLabel(day)+".");return;}
-    var inS=day+"T"+i,outS="";
-    if(o)outS=(o<=i?addDays(day,1):day)+"T"+o;
-    if(ps.length===1){ps[0].in=inS;ps[0].out=outS;ps[0].brk=b;}
-    else c.punches.push({id:uid(),in:inS,out:outS,brk:b});
-    save();renderCardSelector();render();
-  }
 });
 
 function todayStr(){return nowStr().slice(0,10);}
