@@ -148,6 +148,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <h2>Pay period days</h2>
 <span id="days-total" class="note" style="margin:0;font-weight:600"></span>
 </div>
+<div class="row" style="margin:0 0 10px"><button class="alt sm" id="hide-empty" aria-pressed="false">Hide empty days</button></div>
 <div id="days"></div>
 </section>
 
@@ -457,16 +458,19 @@ function dayLabel(s){return new Date(s+"T00:00").toLocaleDateString("en-US",{wee
 function renderDays(){
   var c=activeCard(),box=$("days");
   $("days-total").textContent="";
+  $("hide-empty").textContent=c.hideEmpty?"Show empty days":"Hide empty days";
+  $("hide-empty").setAttribute("aria-pressed",c.hideEmpty?"true":"false");
   if(!c.from||!c.to){box.innerHTML="<div class='empty'>Pick a From and To date above, or tap 7 days / 14 days, to list each day of the pay period here.</div>";return;}
   if(c.to<c.from){box.innerHTML="<div class='empty'>The To date is before the From date.</div>";return;}
   var days=[],d=c.from;
   while(d<=c.to&&days.length<62){days.push(d);d=addDays(d,1);}
-  var capped=d<=c.to,tot=0,today=nowStr().slice(0,10),h="";
+  var capped=d<=c.to,tot=0,hidden=0,today=nowStr().slice(0,10),h="";
   days.forEach(function(day){
     var ps=c.punches.filter(function(p){return p.in.slice(0,10)===day;}).sort(function(a,b){return a.in<b.in?-1:1;});
     var dh=0,open=false;
     ps.forEach(function(p){var x=hrs(p);if(x===null)open=true;else dh+=x;});
     tot+=dh;
+    if(c.hideEmpty&&!ps.length&&day!==today){hidden++;return;}
     var one=ps.length===1?ps[0]:null;
     var vin=one?one.in.slice(11,16):"",vout=one&&one.out?one.out.slice(11,16):"",vbrk=one?(one.brk||0):0;
     var info=!ps.length?"No punches":(dh>0||!open?hm(dh)+" ("+dh.toFixed(2)+")":"")+(open?(dh>0?" + ":"")+"open punch":"")+(ps.length>1?" \u00b7 "+ps.length+" punches":"");
@@ -482,10 +486,18 @@ function renderDays(){
       (ps.length>1?"<p class='note'>This day has several punches. Edit them in the Punches list below, or add another here.</p>":"")+
       "</div>";
   });
+  if(c.hideEmpty&&hidden){
+    if(!h)h="<div class='empty'>No days with punches in this pay period.</div>";
+    h+="<p class='note'>"+hidden+" empty day"+(hidden===1?"":"s")+" hidden. Today always stays visible so you can punch in.</p>";
+  }
   if(capped)h+="<p class='note'>Showing the first 62 days. Shorten the date range to see the rest.</p>";
   box.innerHTML=h;
   $("days-total").textContent="Period total: "+hm(tot)+" ("+tot.toFixed(2)+")";
 }
+
+$("hide-empty").addEventListener("click",function(){
+  var c=activeCard();c.hideEmpty=!c.hideEmpty;save();renderDays();
+});
 
 $("days").addEventListener("click",function(e){
   var act=e.target.getAttribute("data-act"),day=e.target.getAttribute("data-day");
