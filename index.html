@@ -37,6 +37,7 @@ button.x{background:transparent;border-color:var(--line);color:var(--warn);paddi
 button.ed{background:transparent;border-color:var(--line);color:var(--acc);padding:4px 9px;margin-right:4px}
 td input{width:auto;min-width:150px;padding:5px 6px}
 td input.e-brk{min-width:0;width:70px}
+td input.e-fr{min-width:0;width:80px}
 tr.editing td{background:var(--soft)}
 button.sm{padding:6px 11px;font-size:14px}
 .day{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px}
@@ -108,6 +109,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <label>Punch in<input type="datetime-local" id="pin"></label>
 <label>Punch out<input type="datetime-local" id="pout"></label>
 <label>Shift<select id="pshift"><option value="day">Day</option><option value="night">Night</option><option value="weekend">Weekend</option></select></label>
+<label>Fringe hours<select id="pfr"><option value="all">All hours</option><option value="none">No hours</option><option value="some">Specific hours</option></select></label>
+<label id="pfrW">Hours that qualify<input type="number" id="pfrh" min="0" step="0.25" value="0"></label>
 <label>Unpaid break (min)<input type="number" id="pbrk" min="0" value="0"></label>
 </div>
 <div class="row">
@@ -139,7 +142,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <label>Medicare (%)<input type="number" id="med" step="0.01" min="0"></label>
 <label>Other deductions (%)<input type="number" id="oth" step="0.01" min="0"></label>
 </div>
-<p class="note">Each timecard saves its own pay rate, differentials, tax settings, and punches. Differentials and fringe are added per hour worked and taxed as wages. Overtime applies the multiplier to the full hourly pay for those hours. Set overtime hours to 0 to turn overtime off. Tax rates are flat percentages, so results are estimates.</p>
+<p class="note">Each timecard saves its own pay rate, differentials, tax settings, and punches. Differentials are added per hour worked. Fringe is added only for the hours you mark as qualifying on each punch. Both are taxed as wages. Overtime applies the multiplier to the full hourly pay for those hours. Set overtime hours to 0 to turn overtime off. Tax rates are flat percentages, so results are estimates.</p>
 </section>
 
 <section>
@@ -225,6 +228,7 @@ function mondayStr(){var m=new Date();m.setHours(12,0,0,0);m.setDate(m.getDate()
 function detect(s){var d=new Date(s),g=d.getDay(),h=d.getHours();if(g===0||g===6)return "weekend";if(h>=19||h<6)return "night";return "day";}
 var NAMES={day:"Day",night:"Night",weekend:"Weekend"};
 function shiftOpts(v){return ["day","night","weekend"].map(function(k){return "<option value='"+k+"'"+(k===v?" selected":"")+">"+NAMES[k]+"</option>";}).join("");}
+function frOf(p,h){if(p.frH===undefined||p.frH===null)return h;return Math.min(Math.max(p.frH,0),h);}
 function weekKey(s){var d=new Date(s);d.setHours(0,0,0,0);var diff=(d.getDay()+6)%7;d.setDate(d.getDate()-diff);return d.getTime();}
 
 function defaultCard(name,src){
@@ -425,7 +429,15 @@ $("add").addEventListener("click",function(){
   var i=$("pin").value,o=$("pout").value;
   if(!i){alert("Enter a punch in date and time.");return;}
   if(o&&new Date(o)<=new Date(i)){alert("Punch out must be after punch in.");return;}
-  c.punches.push({id:uid(),in:i,out:o,brk:parseFloat($("pbrk").value)||0,shift:$("pshift").value});
+  var np={id:uid(),in:i,out:o,brk:parseFloat($("pbrk").value)||0,shift:$("pshift").value};
+  var fm=$("pfr").value;
+  if(fm==="none")np.frH=0;
+  else if(fm==="some"){
+    np.frH=Math.max(0,parseFloat($("pfrh").value)||0);
+    var wh=hrs(np);
+    if(wh!==null&&np.frH>wh){alert("Fringe hours can't exceed the hours worked on this punch ("+wh.toFixed(2)+").");return;}
+  }
+  c.punches.push(np);
   var nextIn=nowStr();
   c.draftIn=nextIn;c.draftOut="";c.draftBrk=0;
   $("pin").value=nextIn;$("pout").value="";$("pbrk").value=0;$("pshift").value=detect(nextIn);
@@ -610,13 +622,14 @@ function render(){
   var list=c.punches.slice().sort(function(a,b){return a.in<b.in?1:-1;}).filter(function(p){return inRange(c,p);});
   var lim=c.otH>0?c.otH:Infinity,wkH={},D={day:c.dayD,night:c.nightD,weekend:c.weD};
   var sh={day:0,night:0,weekend:0},dp={day:0,night:0,weekend:0};
-  var total=0,reg=0,ot=0,base=0,fr=0,otp=0,n=0,days={};
+  var total=0,reg=0,ot=0,base=0,fr=0,frHrs=0,otp=0,n=0,days={};
   c.punches.filter(function(p){return p.out;}).sort(function(a,b){return a.in<b.in?-1:1;}).forEach(function(p){
     var h=hrs(p),k=weekKey(p.in),before=wkH[k]||0;wkH[k]=before+h;
     if(!inRange(c,p))return;
     var rg=Math.max(0,Math.min(h,lim-before)),o=h-rg,sf=p.shift||detect(p.in),df=D[sf]||0;
     total+=h;reg+=rg;ot+=o;sh[sf]+=h;n++;days[p.in.slice(0,10)]=1;
-    base+=h*c.rate;dp[sf]+=h*df;fr+=h*c.fringe;otp+=o*(c.rate+df+c.fringe)*(c.otM-1);
+    var fh=frOf(p,h),fe=h?c.fringe*fh/h:0;
+    base+=h*c.rate;dp[sf]+=h*df;fr+=fh*c.fringe;frHrs+=fh;otp+=o*(c.rate+df+fe)*(c.otM-1);
   });
   var openN=list.filter(function(p){return !p.out;}).length;
   var gross=base+dp.day+dp.night+dp.weekend+fr+otp;
@@ -632,12 +645,12 @@ function render(){
     row("Average hours per day",dn?(total/dn).toFixed(2):"0.00")+
     row("Total hours",hm(total)+" ("+total.toFixed(2)+")")+
     row("Regular hours",reg.toFixed(2))+row("Overtime hours",ot.toFixed(2))+
-    row("Day shift hours",sh.day.toFixed(2))+row("Night shift hours",sh.night.toFixed(2))+row("Weekend hours",sh.weekend.toFixed(2))+
+    row("Day shift hours",sh.day.toFixed(2))+row("Night shift hours",sh.night.toFixed(2))+row("Weekend hours",sh.weekend.toFixed(2))+row("Fringe-qualified hours",frHrs.toFixed(2))+
     "<div class='sh'>Gross pay</div>"+row("Base pay ("+money(c.rate)+"/hr)",money(base));
   if(dp.day)sm+=row("Day differential",money(dp.day));
   if(dp.night)sm+=row("Night differential",money(dp.night));
   if(dp.weekend)sm+=row("Weekend differential",money(dp.weekend));
-  if(fr)sm+=row("Fringe benefit",money(fr));
+  if(fr)sm+=row("Fringe benefit ("+frHrs.toFixed(2)+" hrs at "+money(c.fringe)+")",money(fr));
   if(otp)sm+=row("Overtime premium",money(otp));
   sm+=row("Gross pay","<b>"+money(gross)+"</b>")+
     "<div class='sh'>Taxes and deductions</div>"+rows+
@@ -650,14 +663,14 @@ function render(){
   if(openN)sm+="<div class='note' style='grid-column:1/-1'>"+openN+" open punch"+(openN>1?"es are":" is")+" not counted until you add a punch out.</div>";
   $("sum").innerHTML=sm;
   if(!list.length){$("list").innerHTML="<div class='empty'>No punches on this timecard yet. Add one above or tap Punch in now.</div>";return;}
-  var h="<table><thead><tr><th>In</th><th>Out</th><th>Shift</th><th class='n'>Break</th><th class='n'>Hours</th><th></th></tr></thead><tbody>";
+  var h="<table><thead><tr><th>In</th><th>Out</th><th>Shift</th><th class='n'>Fringe hrs</th><th class='n'>Break</th><th class='n'>Hours</th><th></th></tr></thead><tbody>";
   list.forEach(function(p){
     var hh=hrs(p);
     if(p.id===editId){
-      h+="<tr class='editing'><td><input type='datetime-local' class='e-in' value='"+p.in+"'></td><td><input type='datetime-local' class='e-out' value='"+(p.out||"")+"'></td><td><select class='e-shift'>"+shiftOpts(p.shift||detect(p.in))+"</select></td><td class='n'><input type='number' min='0' class='e-brk' value='"+(p.brk||0)+"'></td><td class='n'>-</td><td><button data-act='save' data-id='"+p.id+"'>Save</button> <button class='alt' data-act='cancel' data-id='"+p.id+"'>Cancel</button></td></tr>";
+      h+="<tr class='editing'><td><input type='datetime-local' class='e-in' value='"+p.in+"'></td><td><input type='datetime-local' class='e-out' value='"+(p.out||"")+"'></td><td><select class='e-shift'>"+shiftOpts(p.shift||detect(p.in))+"</select></td><td class='n'><input type='number' min='0' step='0.25' class='e-fr' placeholder='All' value='"+(p.frH===undefined?"":p.frH)+"'></td><td class='n'><input type='number' min='0' class='e-brk' value='"+(p.brk||0)+"'></td><td class='n'>-</td><td><button data-act='save' data-id='"+p.id+"'>Save</button> <button class='alt' data-act='cancel' data-id='"+p.id+"'>Cancel</button></td></tr>";
       return;
     }
-    h+="<tr><td>"+fmtDT(p.in)+"</td><td>"+(p.out?fmtDT(p.out):"<span class='open'>Open</span>")+"</td><td>"+NAMES[p.shift||detect(p.in)]+"</td><td class='n'>"+(p.brk||0)+"m</td><td class='n'>"+(hh===null?"-":hh.toFixed(2))+"</td><td><button class='ed' data-act='edit' data-id='"+p.id+"' aria-label='Edit punch'>Edit</button><button class='x' data-act='del' data-id='"+p.id+"' aria-label='Delete punch'>Delete</button></td></tr>";
+    h+="<tr><td>"+fmtDT(p.in)+"</td><td>"+(p.out?fmtDT(p.out):"<span class='open'>Open</span>")+"</td><td>"+NAMES[p.shift||detect(p.in)]+"</td><td class='n'>"+(hh===null?(p.frH===undefined?"All":p.frH):frOf(p,hh).toFixed(2))+"</td><td class='n'>"+(p.brk||0)+"m</td><td class='n'>"+(hh===null?"-":hh.toFixed(2))+"</td><td><button class='ed' data-act='edit' data-id='"+p.id+"' aria-label='Edit punch'>Edit</button><button class='x' data-act='del' data-id='"+p.id+"' aria-label='Delete punch'>Delete</button></td></tr>";
   });
   $("list").innerHTML=h+"</tbody></table>";
 }
@@ -673,6 +686,8 @@ $("list").addEventListener("click",function(e){
     if(!i){alert("Enter a punch in date and time.");return;}
     if(o&&new Date(o)<=new Date(i)){alert("Punch out must be after punch in.");return;}
     p.in=i;p.out=o;p.brk=parseFloat($("list").querySelector(".e-brk").value)||0;p.shift=$("list").querySelector(".e-shift").value;
+    var fv=$("list").querySelector(".e-fr").value;
+    if(fv==="")delete p.frH;else p.frH=Math.max(0,parseFloat(fv)||0);
     editId=null;save();renderCardSelector();render();return;
   }
   if(act==="del"){
@@ -684,6 +699,8 @@ $("list").addEventListener("click",function(e){
   }
 });
 
+function updFr(){$("pfrW").style.display=$("pfr").value==="some"?"":"none";}
+$("pfr").addEventListener("change",updFr);updFr();
 save();
 renderCardSelector();
 syncInputsFromCard();
