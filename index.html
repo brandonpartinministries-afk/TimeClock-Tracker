@@ -52,6 +52,9 @@ button.del-card{background:transparent;border-color:var(--warn);color:var(--warn
 .card-bar{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
 @media (max-width:520px){.card-bar{grid-template-columns:1fr}}
 .badge{display:inline-block;background:var(--soft);color:var(--acc);font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle}
+.sum .sh{grid-column:1/-1;font-weight:700;color:var(--acc);margin-top:10px;border-bottom:1px solid var(--line);padding-bottom:3px}
+h3{font:700 14px "Avenir Next",Avenir,system-ui,sans-serif;margin:14px 0 6px;color:var(--acc)}
+.plabel{font:700 20px Georgia,serif;margin:12px 0 0}
 .tw{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -104,6 +107,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <div class="grid">
 <label>Punch in<input type="datetime-local" id="pin"></label>
 <label>Punch out<input type="datetime-local" id="pout"></label>
+<label>Shift<select id="pshift"><option value="day">Day</option><option value="night">Night</option><option value="weekend">Weekend</option></select></label>
 <label>Unpaid break (min)<input type="number" id="pbrk" min="0" value="0"></label>
 </div>
 <div class="row">
@@ -119,29 +123,50 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <label>Hourly rate ($)<input type="number" id="rate" step="0.01" min="0"></label>
 <label>Overtime after (hrs/week)<input type="number" id="otH" step="0.5" min="0"></label>
 <label>Overtime multiplier<input type="number" id="otM" step="0.1" min="1"></label>
+</div>
+<h3>Shift differentials and fringe</h3>
+<div class="grid">
+<label>Day differential ($/hr)<input type="number" id="dayD" step="0.01" min="0"></label>
+<label>Night differential ($/hr)<input type="number" id="nightD" step="0.01" min="0"></label>
+<label>Weekend differential ($/hr)<input type="number" id="weD" step="0.01" min="0"></label>
+<label>Fringe benefit ($/hr)<input type="number" id="fringe" step="0.01" min="0"></label>
+</div>
+<h3>Taxes and deductions</h3>
+<div class="grid">
 <label>Federal income tax (%)<input type="number" id="fed" step="0.01" min="0"></label>
 <label>State income tax (%)<input type="number" id="st" step="0.01" min="0"></label>
 <label>Social Security (%)<input type="number" id="ss" step="0.01" min="0"></label>
 <label>Medicare (%)<input type="number" id="med" step="0.01" min="0"></label>
 <label>Other deductions (%)<input type="number" id="oth" step="0.01" min="0"></label>
 </div>
-<p class="note">Each timecard saves its own pay rate, tax settings, and punches. Set overtime hours to 0 to turn overtime off.</p>
+<p class="note">Each timecard saves its own pay rate, differentials, tax settings, and punches. Differentials and fringe are added per hour worked and taxed as wages. Overtime applies the multiplier to the full hourly pay for those hours. Set overtime hours to 0 to turn overtime off. Tax rates are flat percentages, so results are estimates.</p>
 </section>
 
 <section>
 <div class="hd"><h2>Pay period</h2></div>
 <div class="grid">
-<label>From<input type="date" id="from"></label>
-<label>To<input type="date" id="to"></label>
+<label>Period type
+<select id="mode">
+<option value="weekly">Weekly</option>
+<option value="biweekly">Bi-weekly</option>
+<option value="semi">Semi-monthly (1st&ndash;15th, 16th&ndash;end)</option>
+<option value="monthly">Monthly</option>
+<option value="custom">Custom range</option>
+</select></label>
+<label id="anchorW">Start date of any pay period<input type="date" id="anchor"></label>
+<label id="fromW">From<input type="date" id="from"></label>
+<label id="toW">To<input type="date" id="to"></label>
 </div>
+<div class="plabel" id="plabel"></div>
 <div class="row">
 <button class="alt" id="p7">7 days</button>
 <button class="alt" id="p14">14 days</button>
 <button class="alt" id="pprev">&lsaquo; Previous</button>
+<button class="alt" id="pcur">Current period</button>
 <button class="alt" id="pnext">Next &rsaquo;</button>
 <button class="alt" id="clear">Show all dates</button>
 </div>
-<p class="note">7 / 14 days sets the end date from the start date. Previous / Next move the whole period.</p>
+<p class="note">Weekly and bi-weekly periods follow the start date you enter, so set it to the first day of one of your real pay periods. In Custom, 7 / 14 days sets the end date from the start date.</p>
 </section>
 
 <section>
@@ -160,6 +185,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <span id="sum-for" class="note" style="margin:0;font-weight:600"></span>
 </div>
 <div id="big" class="big"></div>
+<div class="note" style="margin:0 0 8px" id="bigsub"></div>
 <div class="sum" id="sum"></div>
 </section>
 
@@ -192,6 +218,13 @@ function money(n){return "$"+n.toLocaleString("en-US",{minimumFractionDigits:2,m
 function fmtDT(s){if(!s)return "";var d=new Date(s);return d.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" "+d.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});}
 function hrs(p){if(!p.out)return null;var h=(new Date(p.out)-new Date(p.in))/36e5-(p.brk||0)/60;return h>0?h:0;}
 function hm(h){var m=Math.round(h*60);return Math.floor(m/60)+"h "+pad(m%60)+"m";}
+function ds(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());}
+function pd(s){return new Date(s+"T12:00:00");}
+function fmtD(s){return pd(s).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});}
+function mondayStr(){var m=new Date();m.setHours(12,0,0,0);m.setDate(m.getDate()-((m.getDay()+6)%7));return ds(m);}
+function detect(s){var d=new Date(s),g=d.getDay(),h=d.getHours();if(g===0||g===6)return "weekend";if(h>=19||h<6)return "night";return "day";}
+var NAMES={day:"Day",night:"Night",weekend:"Weekend"};
+function shiftOpts(v){return ["day","night","weekend"].map(function(k){return "<option value='"+k+"'"+(k===v?" selected":"")+">"+NAMES[k]+"</option>";}).join("");}
 function weekKey(s){var d=new Date(s);d.setHours(0,0,0,0);var diff=(d.getDay()+6)%7;d.setDate(d.getDate()-diff);return d.getTime();}
 
 function defaultCard(name,src){
@@ -206,6 +239,13 @@ function defaultCard(name,src){
     ss:src?src.ss:6.2,
     med:src?src.med:1.45,
     oth:src?src.oth:0,
+    dayD:src?(src.dayD||0):0,
+    nightD:src?(src.nightD||0):0,
+    weD:src?(src.weD||0):0,
+    fringe:src?(src.fringe||0):0,
+    mode:src?(src.mode||"custom"):"biweekly",
+    anchor:src&&src.anchor?src.anchor:mondayStr(),
+    off:0,
     from:src?src.from:"",
     to:src?src.to:"",
     draftIn:"",
@@ -243,6 +283,12 @@ if(!DB.cards.length){
   var first=defaultCard("Timecard 1");
   DB={activeId:first.id,cards:[first]};
 }
+function normalize(c){
+  ["dayD","nightD","weD","fringe","off"].forEach(function(k){if(typeof c[k]!=="number")c[k]=0;});
+  if(!c.mode)c.mode="custom";
+  if(!c.anchor)c.anchor=mondayStr();
+}
+DB.cards.forEach(normalize);
 if(!DB.cards.some(function(c){return c.id===DB.activeId;})){
   DB.activeId=DB.cards[0].id;
 }
@@ -256,18 +302,20 @@ function cardLabel(c,idx){
   return trimmed?trimmed:"Timecard "+(idx+1);
 }
 
-var fields=["rate","otH","otM","fed","st","ss","med","oth"];
+var fields=["rate","otH","otM","dayD","nightD","weD","fringe","fed","st","ss","med","oth"];
 
 function syncInputsFromCard(){
   var c=activeCard();
   var idx=DB.cards.indexOf(c);
   $("card-for").value=c.name||"";
   fields.forEach(function(f){$(f).value=c[f];});
+  $("mode").value=c.mode;$("anchor").value=c.anchor;
   $("from").value=c.from||"";
   $("to").value=c.to||"";
   $("pin").value=c.draftIn||nowStr();
   $("pout").value=c.draftOut||"";
   $("pbrk").value=c.draftBrk||0;
+  $("pshift").value=detect($("pin").value);
   var lbl=cardLabel(c,idx);
   $("active-label").textContent=lbl;
   $("sum-for").textContent="For: "+lbl;
@@ -368,7 +416,7 @@ $("clear").addEventListener("click",function(){
   render();
 });
 
-$("pin").addEventListener("input",function(){activeCard().draftIn=this.value;save();});
+$("pin").addEventListener("input",function(){activeCard().draftIn=this.value;if(this.value)$("pshift").value=detect(this.value);save();});
 $("pout").addEventListener("input",function(){activeCard().draftOut=this.value;save();});
 $("pbrk").addEventListener("input",function(){activeCard().draftBrk=parseFloat(this.value)||0;save();});
 
@@ -377,10 +425,10 @@ $("add").addEventListener("click",function(){
   var i=$("pin").value,o=$("pout").value;
   if(!i){alert("Enter a punch in date and time.");return;}
   if(o&&new Date(o)<=new Date(i)){alert("Punch out must be after punch in.");return;}
-  c.punches.push({id:uid(),in:i,out:o,brk:parseFloat($("pbrk").value)||0});
+  c.punches.push({id:uid(),in:i,out:o,brk:parseFloat($("pbrk").value)||0,shift:$("pshift").value});
   var nextIn=nowStr();
   c.draftIn=nextIn;c.draftOut="";c.draftBrk=0;
-  $("pin").value=nextIn;$("pout").value="";$("pbrk").value=0;
+  $("pin").value=nextIn;$("pout").value="";$("pbrk").value=0;$("pshift").value=detect(nextIn);
   save();
   renderCardSelector();
   render();
@@ -388,7 +436,7 @@ $("add").addEventListener("click",function(){
 
 $("now-in").addEventListener("click",function(){
   var c=activeCard();
-  c.punches.push({id:uid(),in:nowStr(),out:"",brk:0});
+  var nn=nowStr();c.punches.push({id:uid(),in:nn,out:"",brk:0,shift:detect(nn)});
   save();
   renderCardSelector();
   render();
@@ -434,6 +482,7 @@ $("import-file").addEventListener("change",function(e){
       }else{
         throw new Error();
       }
+      DB.cards.forEach(normalize);
       save();
       renderCardSelector();
       syncInputsFromCard();
@@ -505,6 +554,7 @@ function setSpan(n){
 }
 function shiftPeriod(dir){
   var c=activeCard();
+  if(c.mode!=="custom"){c.off+=dir;save();render();return;}
   if(!c.from||!c.to||c.to<c.from){alert("Set a From and To date first.");return;}
   var len=Math.round((new Date(c.to+"T00:00")-new Date(c.from+"T00:00"))/864e5)+1;
   c.from=addDays(c.from,dir*len);c.to=addDays(c.to,dir*len);
@@ -515,38 +565,99 @@ $("p7").addEventListener("click",function(){setSpan(7);});
 $("p14").addEventListener("click",function(){setSpan(14);});
 $("pprev").addEventListener("click",function(){shiftPeriod(-1);});
 $("pnext").addEventListener("click",function(){shiftPeriod(1);});
+$("pcur").addEventListener("click",function(){var c=activeCard();c.off=0;save();render();});
+$("mode").addEventListener("change",function(){var c=activeCard();c.mode=this.value;c.off=0;save();render();});
+$("anchor").addEventListener("input",function(){if(!this.value)return;var c=activeCard();c.anchor=this.value;c.off=0;save();render();});
+
+function periodRange(c){
+  var md=c.mode;
+  if(md==="custom"){
+    var l=c.from&&c.to?fmtD(c.from)+" to "+fmtD(c.to):c.from?"From "+fmtD(c.from):c.to?"Through "+fmtD(c.to):"All dates";
+    return {from:c.from,to:c.to,label:l};
+  }
+  var t=new Date();t.setHours(12,0,0,0);var st,en;
+  if(md==="weekly"||md==="biweekly"){
+    var len=md==="weekly"?7:14,a=pd(c.anchor);
+    var idx=Math.floor(Math.round((t-a)/864e5)/len)+c.off;
+    st=new Date(a);st.setDate(a.getDate()+idx*len);
+    en=new Date(st);en.setDate(st.getDate()+len-1);
+  }else if(md==="semi"){
+    var i2=t.getFullYear()*24+t.getMonth()*2+(t.getDate()>15?1:0)+c.off;
+    var y=Math.floor(i2/24),r=i2%24,mo=Math.floor(r/2),half=r%2;
+    st=new Date(y,mo,half?16:1,12);en=half?new Date(y,mo+1,0,12):new Date(y,mo,15,12);
+  }else{
+    var i3=t.getFullYear()*12+t.getMonth()+c.off,y3=Math.floor(i3/12),m3=i3%12;
+    st=new Date(y3,m3,1,12);en=new Date(y3,m3+1,0,12);
+  }
+  var f=ds(st),e=ds(en);
+  return {from:f,to:e,label:fmtD(f)+" to "+fmtD(e)+(c.off===0?" (current)":"")};
+}
+function applyPeriod(c){
+  var md=c.mode,cu=md==="custom",r=periodRange(c);
+  if(!cu){c.from=r.from;c.to=r.to;$("from").value=c.from;$("to").value=c.to;}
+  $("anchorW").style.display=(md==="weekly"||md==="biweekly")?"":"none";
+  $("fromW").style.display=$("toW").style.display=cu?"":"none";
+  ["p7","p14","clear"].forEach(function(id){$(id).style.display=cu?"":"none";});
+  $("pcur").style.display=cu?"none":"";
+  $("plabel").textContent=r.label;
+  return r;
+}
 
 function render(){
   var c=activeCard();
+  var PR=applyPeriod(c);
   renderDays();
   var list=c.punches.slice().sort(function(a,b){return a.in<b.in?1:-1;}).filter(function(p){return inRange(c,p);});
-  var weeks={},total=0;
-  list.forEach(function(p){var h=hrs(p);if(h===null)return;total+=h;var k=weekKey(p.in);weeks[k]=(weeks[k]||0)+h;});
-  var reg=0,ot=0,lim=c.otH>0?c.otH:Infinity;
-  Object.keys(weeks).forEach(function(k){var h=weeks[k];reg+=Math.min(h,lim);ot+=Math.max(h-lim,0);});
-  var gross=reg*c.rate+ot*c.rate*c.otM;
+  var lim=c.otH>0?c.otH:Infinity,wkH={},D={day:c.dayD,night:c.nightD,weekend:c.weD};
+  var sh={day:0,night:0,weekend:0},dp={day:0,night:0,weekend:0};
+  var total=0,reg=0,ot=0,base=0,fr=0,otp=0,n=0,days={};
+  c.punches.filter(function(p){return p.out;}).sort(function(a,b){return a.in<b.in?-1:1;}).forEach(function(p){
+    var h=hrs(p),k=weekKey(p.in),before=wkH[k]||0;wkH[k]=before+h;
+    if(!inRange(c,p))return;
+    var rg=Math.max(0,Math.min(h,lim-before)),o=h-rg,sf=p.shift||detect(p.in),df=D[sf]||0;
+    total+=h;reg+=rg;ot+=o;sh[sf]+=h;n++;days[p.in.slice(0,10)]=1;
+    base+=h*c.rate;dp[sf]+=h*df;fr+=h*c.fringe;otp+=o*(c.rate+df+c.fringe)*(c.otM-1);
+  });
+  var openN=list.filter(function(p){return !p.out;}).length;
+  var gross=base+dp.day+dp.night+dp.weekend+fr+otp;
   var items=[["Federal income tax",c.fed],["State income tax",c.st],["Social Security",c.ss],["Medicare",c.med],["Other deductions",c.oth]];
   var tt=0,rows="";
-  items.forEach(function(t){var a=gross*t[1]/100;tt+=a;rows+="<div class='t'>"+t[0]+" ("+t[1]+"%)</div><div>-"+money(a)+"</div>";});
-  var net=gross-tt;
+  function row(l,v){return "<div class='t'>"+l+"</div><div>"+v+"</div>";}
+  items.forEach(function(t){var a=gross*t[1]/100;tt+=a;rows+=row(t[0]+" ("+t[1]+"%)","-"+money(a));});
+  var net=gross-tt,dn=Object.keys(days).length;
   $("big").textContent=money(net)+" net";
-  $("sum").innerHTML=
-    "<div class='t'>Total hours</div><div>"+hm(total)+" ("+total.toFixed(2)+")</div>"+
-    "<div class='t'>Regular hours</div><div>"+reg.toFixed(2)+"</div>"+
-    "<div class='t'>Overtime hours</div><div>"+ot.toFixed(2)+"</div>"+
-    "<div class='t'>Gross pay</div><div><b>"+money(gross)+"</b></div>"+
-    rows+
-    "<div class='t'>Total taxes and deductions</div><div>-"+money(tt)+"</div>"+
+  $("bigsub").textContent=PR.label+" \u00b7 "+money(gross)+" gross";
+  var sm="<div class='sh'>Time</div>"+
+    row("Completed punches",n)+row("Days worked",dn)+
+    row("Average hours per day",dn?(total/dn).toFixed(2):"0.00")+
+    row("Total hours",hm(total)+" ("+total.toFixed(2)+")")+
+    row("Regular hours",reg.toFixed(2))+row("Overtime hours",ot.toFixed(2))+
+    row("Day shift hours",sh.day.toFixed(2))+row("Night shift hours",sh.night.toFixed(2))+row("Weekend hours",sh.weekend.toFixed(2))+
+    "<div class='sh'>Gross pay</div>"+row("Base pay ("+money(c.rate)+"/hr)",money(base));
+  if(dp.day)sm+=row("Day differential",money(dp.day));
+  if(dp.night)sm+=row("Night differential",money(dp.night));
+  if(dp.weekend)sm+=row("Weekend differential",money(dp.weekend));
+  if(fr)sm+=row("Fringe benefit",money(fr));
+  if(otp)sm+=row("Overtime premium",money(otp));
+  sm+=row("Gross pay","<b>"+money(gross)+"</b>")+
+    "<div class='sh'>Taxes and deductions</div>"+rows+
+    row("Total taxes and deductions","-"+money(tt))+
+    row("Effective tax rate",(gross?tt/gross*100:0).toFixed(2)+"%")+
+    "<div class='sh'>Take home</div>"+
+    row("Average gross per hour",money(total?gross/total:0))+
+    row("Average net per hour",money(total?net/total:0))+
     "<div class='b'>Net pay</div><div class='b'>"+money(net)+"</div>";
+  if(openN)sm+="<div class='note' style='grid-column:1/-1'>"+openN+" open punch"+(openN>1?"es are":" is")+" not counted until you add a punch out.</div>";
+  $("sum").innerHTML=sm;
   if(!list.length){$("list").innerHTML="<div class='empty'>No punches on this timecard yet. Add one above or tap Punch in now.</div>";return;}
-  var h="<table><thead><tr><th>In</th><th>Out</th><th class='n'>Break</th><th class='n'>Hours</th><th></th></tr></thead><tbody>";
+  var h="<table><thead><tr><th>In</th><th>Out</th><th>Shift</th><th class='n'>Break</th><th class='n'>Hours</th><th></th></tr></thead><tbody>";
   list.forEach(function(p){
     var hh=hrs(p);
     if(p.id===editId){
-      h+="<tr class='editing'><td><input type='datetime-local' class='e-in' value='"+p.in+"'></td><td><input type='datetime-local' class='e-out' value='"+(p.out||"")+"'></td><td class='n'><input type='number' min='0' class='e-brk' value='"+(p.brk||0)+"'></td><td class='n'>-</td><td><button data-act='save' data-id='"+p.id+"'>Save</button> <button class='alt' data-act='cancel' data-id='"+p.id+"'>Cancel</button></td></tr>";
+      h+="<tr class='editing'><td><input type='datetime-local' class='e-in' value='"+p.in+"'></td><td><input type='datetime-local' class='e-out' value='"+(p.out||"")+"'></td><td><select class='e-shift'>"+shiftOpts(p.shift||detect(p.in))+"</select></td><td class='n'><input type='number' min='0' class='e-brk' value='"+(p.brk||0)+"'></td><td class='n'>-</td><td><button data-act='save' data-id='"+p.id+"'>Save</button> <button class='alt' data-act='cancel' data-id='"+p.id+"'>Cancel</button></td></tr>";
       return;
     }
-    h+="<tr><td>"+fmtDT(p.in)+"</td><td>"+(p.out?fmtDT(p.out):"<span class='open'>Open</span>")+"</td><td class='n'>"+(p.brk||0)+"m</td><td class='n'>"+(hh===null?"-":hh.toFixed(2))+"</td><td><button class='ed' data-act='edit' data-id='"+p.id+"' aria-label='Edit punch'>Edit</button><button class='x' data-act='del' data-id='"+p.id+"' aria-label='Delete punch'>Delete</button></td></tr>";
+    h+="<tr><td>"+fmtDT(p.in)+"</td><td>"+(p.out?fmtDT(p.out):"<span class='open'>Open</span>")+"</td><td>"+NAMES[p.shift||detect(p.in)]+"</td><td class='n'>"+(p.brk||0)+"m</td><td class='n'>"+(hh===null?"-":hh.toFixed(2))+"</td><td><button class='ed' data-act='edit' data-id='"+p.id+"' aria-label='Edit punch'>Edit</button><button class='x' data-act='del' data-id='"+p.id+"' aria-label='Delete punch'>Delete</button></td></tr>";
   });
   $("list").innerHTML=h+"</tbody></table>";
 }
@@ -561,7 +672,7 @@ $("list").addEventListener("click",function(e){
     var i=$("list").querySelector(".e-in").value,o=$("list").querySelector(".e-out").value;
     if(!i){alert("Enter a punch in date and time.");return;}
     if(o&&new Date(o)<=new Date(i)){alert("Punch out must be after punch in.");return;}
-    p.in=i;p.out=o;p.brk=parseFloat($("list").querySelector(".e-brk").value)||0;
+    p.in=i;p.out=o;p.brk=parseFloat($("list").querySelector(".e-brk").value)||0;p.shift=$("list").querySelector(".e-shift").value;
     editId=null;save();renderCardSelector();render();return;
   }
   if(act==="del"){
